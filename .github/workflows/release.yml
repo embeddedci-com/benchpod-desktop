@@ -27,7 +27,7 @@ env:
   # The benchpod CLI release bundled with the app (it updates the pod's own firmware).
   # RELEASE PIN (firmware 4.0 cutover): the tag v0.10.10 must exist on benchpod-cli, else the
   # checkout below fails. embeddedci-mcp==4.0.9 in local/mcp.go (MCPSpec) goes with it.
-  BENCHPOD_CLI_REF: v0.10.10
+  BENCHPOD_CLI_REF: v0.10.11
 
 jobs:
   prepare:
