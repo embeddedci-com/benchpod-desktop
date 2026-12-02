@@ -231,6 +231,51 @@ func (s *Session) Reset() error {
 	return nil
 }
 
+// Load replaces the conversation with a saved one: its history and the structured results the
+// page draws again (captures, logs), as Results returned them. Not while a run is in progress.
+func (s *Session) Load(history []agent.Message, results map[string]json.RawMessage) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cancel != nil {
+		return ErrBusy
+	}
+	s.history = append([]agent.Message(nil), history...)
+	s.results, s.resultOrder = map[string]json.RawMessage{}, nil
+	// Keep the results in the order their calls appear, so the newest stay when there are many.
+	for _, m := range s.history {
+		for _, c := range m.ToolCalls {
+			if v, ok := results[c.ID]; ok {
+				if _, dup := s.results[c.ID]; !dup {
+					s.resultOrder = append(s.resultOrder, c.ID)
+				}
+				s.results[c.ID] = v
+			}
+		}
+	}
+	for len(s.resultOrder) > maxResults {
+		delete(s.results, s.resultOrder[0])
+		s.resultOrder = s.resultOrder[1:]
+	}
+	return nil
+}
+
+// Title names a conversation after its first user message: one line, at most 80 characters.
+func Title(history []agent.Message) string {
+	for _, m := range history {
+		if m.Role != agent.RoleUser {
+			continue
+		}
+		t := strings.Join(strings.Fields(m.Content), " ")
+		if r := []rune(t); len(r) > 80 {
+			t = strings.TrimSpace(string(r[:79])) + "…"
+		}
+		if t != "" {
+			return t
+		}
+	}
+	return "New conversation"
+}
+
 // ServeSend handles POST send: it streams the run as server-sent events. The run belongs to the
 // request: the client closing the stream stops it.
 func (s *Session) ServeSend(w http.ResponseWriter, r *http.Request) {
