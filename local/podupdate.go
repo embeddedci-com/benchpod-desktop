@@ -83,11 +83,26 @@ func (a *App) podFirmwareFiles() []string {
 	return out
 }
 
+// releaseURL and releaseTimeout are variables so a test can point the check at a local server.
+var (
+	releaseURL     = "https://api.github.com/repos/" + firmwareRepo + "/releases/latest"
+	releaseTimeout = 8 * time.Second
+)
+
 // latestRelease asks GitHub for the newest pod firmware release. Nothing about the user is sent.
+// A timeout is usually transient, so it is tried once more.
 func latestRelease(ctx context.Context) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	tag, err := latestReleaseOnce(ctx)
+	if err != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return latestReleaseOnce(ctx)
+	}
+	return tag, err
+}
+
+func latestReleaseOnce(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+firmwareRepo+"/releases/latest", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, releaseURL, nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
