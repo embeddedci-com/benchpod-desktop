@@ -2,6 +2,7 @@ package local
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,7 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // TestPodFirmwareUpdate runs the update against a stand-in CLI: the command line it gets (the
@@ -97,5 +100,27 @@ func TestPodFirmwareUpdate(t *testing.T) {
 	log, _ := os.ReadFile(filepath.Join(data, "actions.jsonl"))
 	if !strings.Contains(string(log), `"tool":"pod_firmware_update"`) {
 		t.Errorf("the update is not in the action log: %s", log)
+	}
+}
+
+func TestLatestReleaseRetriesOnceOnTimeout(t *testing.T) {
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt32(&hits, 1) == 1 {
+			time.Sleep(300 * time.Millisecond) // the first answer comes too late
+			return
+		}
+		_, _ = w.Write([]byte(`{"tag_name":"v4.0.11"}`))
+	}))
+	defer srv.Close()
+	oldURL, oldTimeout := releaseURL, releaseTimeout
+	releaseURL, releaseTimeout = srv.URL, 100*time.Millisecond
+	defer func() { releaseURL, releaseTimeout = oldURL, oldTimeout }()
+	tag, err := latestRelease(context.Background())
+	if err != nil || tag != "v4.0.11" {
+		t.Fatalf("tag %q err %v, want v4.0.11 after one retry", tag, err)
+	}
+	if n := atomic.LoadInt32(&hits); n != 2 {
+		t.Fatalf("%d requests, want 2", n)
 	}
 }
