@@ -86,18 +86,20 @@ type App struct {
 	// start two servers.
 	connMu sync.Mutex
 
-	mu        sync.Mutex
-	tools     *agent.MCPTools
-	mcpState  MCPState
-	mcpErr    string
-	mcpSince  time.Time // when mcpState last changed
-	mcpLog    *ringLog
-	pod       podState
-	session   *chat.Session
-	actions   *os.File
-	console   consoleLog
-	buses     busSessions // the open I2C, UART and CAN sessions (bussessions.go)
-	waveforms waveformStore
+	mu       sync.Mutex
+	tools    *agent.MCPTools
+	mcpState MCPState
+	mcpErr   string
+	mcpSince time.Time // when mcpState last changed
+	mcpLog   *ringLog
+	pod      podState
+	session  *chat.Session
+	// conversations: the chat history (conversations.go).
+	conversations conversationStore
+	actions       *os.File
+	console       consoleLog
+	buses         busSessions // the open I2C, UART and CAN sessions (bussessions.go)
+	waveforms     waveformStore
 	// sequences: the bus console's saved sequences (sequences.go); accountClient, when set, is the
 	// HTTP client for embeddedci.com (tests).
 	sequences     sequenceStore
@@ -139,22 +141,11 @@ func NewApp(dataDir, version string, envFiles ...string) (*App, error) {
 	if a.sensorLib, err = sensors.New(sensors.Config{Offline: func() bool { return a.offline(a.store.Load()) }}); err != nil {
 		return nil, err
 	}
-	var history []agent.Message
-	if b, err := os.ReadFile(a.conversationPath()); err == nil {
-		_ = json.Unmarshal(b, &history)
-	}
+	a.conversations.dir = filepath.Join(dataDir, "conversations")
+	history := a.migrateConversation()
 	a.session = chat.NewSession(a.buildAgent(), history)
-	a.session.OnRun = func(added []agent.Message, u agent.Usage, err error) { a.saveConversation() }
+	a.session.OnRun = func(added []agent.Message, u agent.Usage, err error) { a.saveConversation(len(added)) }
 	return a, nil
-}
-
-func (a *App) conversationPath() string { return filepath.Join(a.store.Dir(), "conversation.json") }
-
-func (a *App) saveConversation() {
-	msgs, _ := a.session.History()
-	if b, err := json.Marshal(msgs); err == nil {
-		_ = os.WriteFile(a.conversationPath(), b, 0o600)
-	}
 }
 
 // modelKey is the provider's key for st's endpoint. A hosted provider's key (OpenRouter, Anthropic,
@@ -538,6 +529,10 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/pod/firmware/update", a.servePodFirmwareUpdate)
 	mux.HandleFunc("GET /api/firmware", a.serveFirmwareList)
 	mux.HandleFunc("POST /api/firmware", a.serveFirmwareUpload)
+	mux.HandleFunc("GET /api/conversations", a.serveConversations)
+	mux.HandleFunc("POST /api/conversations/{id}/open", a.serveOpenConversation)
+	mux.HandleFunc("PATCH /api/conversations/{id}", a.serveRenameConversation)
+	mux.HandleFunc("DELETE /api/conversations/{id}", a.serveDeleteConversation)
 	mux.HandleFunc("GET /api/waveforms", a.serveWaveforms)
 	mux.HandleFunc("POST /api/waveforms", a.serveCreateWaveform)
 	mux.HandleFunc("POST /api/waveforms/from-capture", a.serveWaveformFromCapture)

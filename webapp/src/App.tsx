@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
 import { desktopSequenceStore } from './sequences'
-import { ActionIcon, Anchor, Badge, Box, Button, Card, Divider, Drawer, Group, Loader, Modal, SegmentedControl, Stack, Text, Title, Tooltip } from '@mantine/core'
-import { BenchPanel, BusDashboard, ChatView, benchOutputs, ConsoleTerminal, EspFlashControls, FlashControls, FlashModes, CalibrationControls, HelpTip, PodSettings, SpiFlashControls, GeneratorControls, PodUpdate, newerVersion, PowerControls, useBenchCall, useChat, useTools, type FetchCapture, type FirmwareStore, type PodUpdater, type WaveformLibrary, type PanelControls, type PanelTab, type SequenceStore } from '@bpui'
+import { ActionIcon, Anchor, Badge, Box, Button, Card, Divider, Drawer, Group, Loader, Modal, SegmentedControl, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core'
+import { BenchPanel, BusDashboard, ChatView, ConversationList, ConversationsPopover, restConversations, useConversations, benchOutputs, ConsoleTerminal, EspFlashControls, FlashControls, FlashModes, CalibrationControls, HelpTip, PodSettings, SpiFlashControls, GeneratorControls, PodUpdate, newerVersion, PowerControls, useBenchCall, useChat, useTools, type FetchCapture, type FirmwareStore, type PodUpdater, type WaveformLibrary, type PanelControls, type PanelTab, type SequenceStore } from '@bpui'
 import { api, type AppState } from './api'
 import { SettingsPanel } from './SettingsPanel'
 import { WiringTab } from './WiringTab'
@@ -54,7 +54,19 @@ export function App() {
   // The bench panel's tab when it has the page to itself (narrow window, no model).
   const [benchTab, setBenchTab] = useState('captures')
   const [benchSelected, setBenchSelected] = useState<string | undefined>()
-  const chat = useChat({ base: '/api/chat' })
+  // The chat history (data folder/conversations; benchpod-ui Conversations.tsx): saved after each
+  // answer, listed beside the chat, New on top.
+  const convApi = useMemo(() => restConversations('/api/conversations'), [])
+  const convs = useConversations(convApi)
+  const { refresh: refreshConvs } = convs
+  const chat = useChat({
+    base: '/api/chat',
+    onEvent: (e) => {
+      if (e.type === 'done' || e.type === 'error' || e.type === 'http_error') void refreshConvs()
+    },
+  })
+  // Beside the Sensors view the chat is a column of its own (hidden to a rail on demand).
+  const [dockOpen, setDockOpen] = useState(true)
   const tools = useTools('/api/chat')
   // The bench controls beside the chat: the same tools as the agent, through the same policy.
   const bench = useBenchCall('/api/tool')
@@ -217,6 +229,31 @@ export function App() {
     power: <PowerControls call={bench.call} />,
   }
 
+  const sensors = view === 'sensors'
+  // The list beside the chat on the Agent view of a wide window; behind an icon otherwise.
+  const listBeside = !sensors && wide
+  const newConversation = () => {
+    void chat.reset().then(() => {
+      convs.clearCurrent()
+      void refreshConvs()
+    })
+  }
+  const listProps = {
+    conversations: convs.conversations,
+    current: convs.current,
+    running: chat.running,
+    error: convs.error,
+    onNew: newConversation,
+    onOpen: (c: { id: string }) => {
+      void convs.open(c.id).then((ok) => (ok ? chat.reload() : undefined))
+    },
+    onRename: convs.rename,
+    onDelete: (id: string) => {
+      const inChat = id === convs.current
+      void convs.remove(id).then((ok) => (ok && inChat ? chat.reload() : undefined))
+    },
+  }
+
   const cost = chat.usage?.cost ? ` · $${chat.usage.cost.toFixed(4)} this message` : ''
   const footer = (
     <Tooltip
@@ -267,9 +304,6 @@ export function App() {
               <Badge variant="default" style={{ cursor: 'pointer', textTransform: 'none' }} onClick={() => setSettingsOpen(true)}>
                 {state.settings.model}
               </Badge>
-              <Button size="compact-sm" variant="subtle" onClick={() => void chat.reset()} disabled={chat.running}>
-                New chat
-              </Button>
             </>
           )}
           <ActionIcon variant="subtle" onClick={() => setSettingsOpen(true)} aria-label="Settings">
@@ -291,9 +325,7 @@ export function App() {
               </Anchor>
             </Card>
           </Box>
-        ) : view === 'sensors' ? (
-          <SensorsView state={state} call={bench.call} onUpdateFirmware={() => setSettingsOpen(true)} />
-        ) : setup && !wide ? (
+        ) : setup && !wide && view !== 'sensors' ? (
           // No model and a narrow window: the agent column would be empty and the bench panel a
           // drawer behind a button, so the bench panel takes the page.
           <Stack gap={0} h="100%">
@@ -316,41 +348,100 @@ export function App() {
             </Box>
           </Stack>
         ) : (
-          <ChatView
-            items={chat.items}
-            running={chat.running}
-            onSend={(t) => void chat.send(t)}
-            disabledReason={setup ? 'AI is not configured' : undefined}
-            onStop={() => void chat.stop()}
-            onConfirm={(id, ok) => void chat.confirm(id, ok)}
-            suggestions={setup ? undefined : SUGGESTIONS}
-            tools={setup ? undefined : tools}
-            helpHref="https://www.embeddedci.com/docs/benchpod-ai-agent"
-            toolsReferenceHref="https://www.embeddedci.com/docs/benchpod-mcp#tools"
-            intro={
-              <Stack gap={4}>
-                <Title order={3} ff="monospace">
-                  benchpod agent
-                </Title>
-                {setup ? (
-                  <Text size="sm" c="dimmed">
-                    AI is not configured: the bench panel works without it.{' '}
-                    <Anchor size="sm" c="dimmed" underline="always" component="button" onClick={() => setSettingsOpen(true)}>
-                      Add a model in Settings
-                    </Anchor>
-                  </Text>
-                ) : (
-                  <Text size="sm" c="dimmed">
-                    Ask it to test or debug your board. It asks before changing the hardware.
-                  </Text>
+          // The chat stays mounted in one place (a running answer keeps streaming): beside the
+          // conversation list on the Agent view, a column on the left of the Sensors view.
+          <Group gap={0} wrap="nowrap" align="stretch" h="100%">
+            {sensors && !dockOpen ? (
+              <UnstyledButton
+                onClick={() => setDockOpen(true)}
+                aria-label="Show the chat"
+                title="Show the chat"
+                style={{ width: 32, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 12, borderRight: '1px solid var(--mantine-color-default-border)' }}
+              >
+                <span style={{ writingMode: 'vertical-rl', fontSize: 13, fontWeight: 600, color: 'var(--mantine-color-dimmed)' }}>Agent</span>
+              </UnstyledButton>
+            ) : null}
+            <Group
+              gap={0}
+              wrap="nowrap"
+              align="stretch"
+              data-testid="chat-column"
+              style={{
+                ...(sensors ? { width: 380, flexShrink: 0, borderRight: '1px solid var(--mantine-color-default-border)' } : { flex: 1, minWidth: 0 }),
+                display: sensors && !dockOpen ? 'none' : 'flex',
+              }}
+            >
+              {listBeside ? (
+                <Box w={240} style={{ flexShrink: 0, borderRight: '1px solid var(--mantine-color-default-border)', minHeight: 0 }}>
+                  <ConversationList {...listProps} />
+                </Box>
+              ) : (
+                <Box style={{ display: 'none' }} />
+              )}
+              <Stack gap={0} style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
+                {listBeside ? null : (
+                  <Group gap={4} wrap="nowrap" px="xs" py={4} style={{ flexShrink: 0, borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+                    <ConversationsPopover {...listProps} />
+                    <Button size="compact-xs" variant="subtle" color="gray" onClick={newConversation} disabled={chat.running} aria-label="New conversation">
+                      + New
+                    </Button>
+                    <Text size="xs" c="dimmed" truncate style={{ flex: 1, minWidth: 0 }}>
+                      {convs.conversations.find((c) => c.id === convs.current)?.title ?? ''}
+                    </Text>
+                    {sensors ? (
+                      <ActionIcon variant="subtle" color="gray" size="sm" aria-label="Hide the chat" onClick={() => setDockOpen(false)}>
+                        ‹
+                      </ActionIcon>
+                    ) : null}
+                  </Group>
                 )}
+                <Box style={{ flex: 1, minHeight: 0 }}>
+                <ChatView
+                  items={chat.items}
+                  running={chat.running}
+                  onSend={(t) => void chat.send(t)}
+                  disabledReason={setup ? 'AI is not configured' : undefined}
+                  onStop={() => void chat.stop()}
+                  onConfirm={(id, ok) => void chat.confirm(id, ok)}
+                  suggestions={setup ? undefined : SUGGESTIONS}
+                  tools={setup ? undefined : tools}
+                  helpHref="https://www.embeddedci.com/docs/benchpod-ai-agent"
+                  toolsReferenceHref="https://www.embeddedci.com/docs/benchpod-mcp#tools"
+                  intro={
+                    <Stack gap={4}>
+                      <Title order={3} ff="monospace">
+                        benchpod agent
+                      </Title>
+                      {setup ? (
+                        <Text size="sm" c="dimmed">
+                          AI is not configured: the bench panel works without it.{' '}
+                          <Anchor size="sm" c="dimmed" underline="always" component="button" onClick={() => setSettingsOpen(true)}>
+                            Add a model in Settings
+                          </Anchor>
+                        </Text>
+                      ) : (
+                        <Text size="sm" c="dimmed">
+                          Ask it to test or debug your board. It asks before changing the hardware.
+                        </Text>
+                      )}
+                    </Stack>
+                  }
+                  footer={setup ? undefined : footer}
+                  panel={!sensors}
+                  autoFocus={!sensors}
+                  panelInitialTab={setup ? 'captures' : undefined}
+                  panelTabs={panelTabs}
+                  panelControls={panelControls}
+                />
+                </Box>
               </Stack>
-            }
-            footer={setup ? undefined : footer}
-            panelInitialTab={setup ? 'captures' : undefined}
-            panelTabs={panelTabs}
-            panelControls={panelControls}
-          />
+            </Group>
+            {sensors ? (
+              <Box style={{ flex: 1, minWidth: 0, overflow: 'auto' }}>
+                <SensorsView state={state} call={bench.call} onUpdateFirmware={() => setSettingsOpen(true)} />
+              </Box>
+            ) : null}
+          </Group>
         )}
       </Box>
 

@@ -151,3 +151,35 @@ func TestResultsKeptForTheHistory(t *testing.T) {
 		t.Fatal("newest missing")
 	}
 }
+
+func TestLoadReplacesTheConversation(t *testing.T) {
+	s := NewSession(nil, []agent.Message{{Role: agent.RoleUser, Content: "old"}})
+	s.keepResult("old-call", json.RawMessage(`1`))
+	hist := []agent.Message{
+		{Role: agent.RoleUser, Content: "capture it"},
+		{Role: agent.RoleAssistant, ToolCalls: []agent.ToolCall{{ID: "c1", Name: "capture_la"}}},
+		{Role: agent.RoleTool, ToolCallID: "c1", Content: "ok"},
+	}
+	if err := s.Load(hist, map[string]json.RawMessage{"c1": json.RawMessage(`{"x":1}`), "stray": json.RawMessage(`2`)}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.History()
+	if len(got) != 3 || got[0].Content != "capture it" {
+		t.Fatalf("history = %+v", got)
+	}
+	res := s.Results()
+	if len(res) != 1 || string(res["c1"]) != `{"x":1}` {
+		t.Fatalf("results = %v (only the history's calls are kept)", res)
+	}
+}
+
+func TestTitle(t *testing.T) {
+	if got := Title(nil); got != "New conversation" {
+		t.Fatalf("empty: %q", got)
+	}
+	long := strings.Repeat("a", 100)
+	got := Title([]agent.Message{{Role: agent.RoleAssistant, Content: "hi"}, {Role: agent.RoleUser, Content: "  power\n  cycle " + long}})
+	if !strings.HasPrefix(got, "power cycle aaa") || len([]rune(got)) != 80 || !strings.HasSuffix(got, "…") {
+		t.Fatalf("title = %q", got)
+	}
+}
