@@ -24,9 +24,18 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
           path: benchpod-desktop
+      # benchpod-ui at the commit pinned in ci/siblings.txt (scripts/bump-siblings.sh moves it).
+      - name: Read the pinned benchpod-ui commit
+        id: siblings
+        shell: bash
+        run: |
+          sha=$(sed -n 's/^benchpod-ui [^ ]* //p' benchpod-desktop/ci/siblings.txt)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no benchpod-ui commit in ci/siblings.txt"; exit 1; }
+          echo "benchpod-ui=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: embeddedci-com/benchpod-ui
+          ref: ${{ steps.siblings.outputs.benchpod-ui }}
           path: benchpod-ui
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:

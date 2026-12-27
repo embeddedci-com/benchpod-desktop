@@ -1,0 +1,14 @@
+# benchpod-ui (the chat and result views) is checked out next to this repository to build the
+# webapp. CI and the release build it at this commit, so a push to benchpod-ui cannot change what a
+# desktop release ships. Local builds use whatever ../benchpod-ui holds
+# (`scripts/bump-siblings.sh --check` compares it with the pin).
+#
+# Bump to the head of benchpod-ui's main, or to a given commit, then commit this file:
+#
+#   scripts/bump-siblings.sh [commit]
+#
+# The benchpod CLI and embeddedci-mcp are pinned by version: BENCHPOD_CLI_REF in
+# .github/workflows/release.yml and MCPSpec in local/mcp.go.
+#
+# <directory> <repository> <commit>
+benchpod-ui embeddedci-com/benchpod-ui ecd89433b5376b8c2ab5fed5d6e261122e548a0f
