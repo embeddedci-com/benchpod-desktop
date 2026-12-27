@@ -5,7 +5,9 @@
 //! loop, the BenchPod MCP server it starts, the settings and the webapp. This shell only
 //!
 //!   1. starts the sidecar with the app's data folder,
-//!   2. shows a loading page until the sidecar prints `BENCHPOD_LOCAL_READY <url>`,
+//!   2. shows a loading page until the sidecar prints `BENCHPOD_LOCAL_READY <url>` (the URL holds
+//!      the pairing code of this start, which the page sends with every request: the sidecar
+//!      answers no other program on this computer),
 //!   3. points the window at that URL, and
 //!   4. asks the sidecar to stop when the app quits, so the MCP server and the pod connection
 //!      are closed cleanly.
@@ -14,7 +16,9 @@
 //! watches its stdin).
 //!
 //! The page the window shows is served over http://127.0.0.1 and is given no Tauri APIs.
-//! Links that leave 127.0.0.1 open in the system browser.
+//! The window shows that server only (nav.rs); web links open in the system browser.
+
+mod nav;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
@@ -33,6 +37,8 @@ struct Sidecar {
     child: Mutex<Option<CommandChild>>,
     /// Set once the sidecar has exited; paired with a condvar so quitting can wait for it.
     exited: Arc<(Mutex<bool>, Condvar)>,
+    /// Where it serves the app while it runs: the one server the window may show.
+    origin: Arc<Mutex<Option<url::Origin>>>,
 }
 
 pub fn run() {
@@ -41,12 +47,13 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(Sidecar::default())
         .setup(|app| {
+            let origin = app.state::<Sidecar>().origin.clone();
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("BenchPod")
                 .inner_size(1200.0, 820.0)
                 .min_inner_size(640.0, 480.0)
-                .on_navigation(|url| {
-                    if is_local(url) {
+                .on_navigation(move |url| {
+                    if nav::allowed(url, origin.lock().unwrap().as_ref()) {
                         return true;
                     }
                     open_external(url);
@@ -82,17 +89,6 @@ fn open_external(url: &url::Url) {
     }
 }
 
-fn is_local(url: &url::Url) -> bool {
-    match url.scheme() {
-        "tauri" | "asset" | "about" | "data" | "blob" => true,
-        "http" | "https" => matches!(
-            url.host_str(),
-            Some("127.0.0.1") | Some("localhost") | Some("tauri.localhost") | Some("[::1]")
-        ),
-        _ => false,
-    }
-}
-
 fn start_sidecar(app: &tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
@@ -108,6 +104,7 @@ fn start_sidecar(app: &tauri::AppHandle, window: tauri::WebviewWindow) -> Result
     let state = app.state::<Sidecar>();
     *state.child.lock().unwrap() = Some(child);
     let exited = state.exited.clone();
+    let origin = state.origin.clone();
 
     tauri::async_runtime::spawn(async move {
         let mut ready = false;
@@ -120,9 +117,11 @@ fn start_sidecar(app: &tauri::AppHandle, window: tauri::WebviewWindow) -> Result
                         if let Ok(u) = url::Url::parse(u.trim()) {
                             if !ready {
                                 ready = true;
+                                *origin.lock().unwrap() = Some(u.origin());
                                 let _ = window.navigate(u);
                             }
                         }
+                        continue; // it holds the pairing code: keep it out of the log we show
                     }
                     remember(&mut recent, line);
                 }
@@ -132,6 +131,7 @@ fn start_sidecar(app: &tauri::AppHandle, window: tauri::WebviewWindow) -> Result
                     remember(&mut recent, line);
                 }
                 CommandEvent::Terminated(payload) => {
+                    *origin.lock().unwrap() = None;
                     let (lock, cvar) = &*exited;
                     *lock.lock().unwrap() = true;
                     cvar.notify_all();
@@ -141,7 +141,7 @@ fn start_sidecar(app: &tauri::AppHandle, window: tauri::WebviewWindow) -> Result
                         payload.code.map(|c| c.to_string()).unwrap_or_else(|| "unknown".into())
                     );
                     if ready {
-                        let _ = window.navigate("tauri://localhost/index.html".parse().unwrap());
+                        let _ = window.navigate(nav::LOADING_URL.parse().unwrap());
                         std::thread::sleep(Duration::from_millis(500));
                     }
                     show_failure(&window, &msg, &log);

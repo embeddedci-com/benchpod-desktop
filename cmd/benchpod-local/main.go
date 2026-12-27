@@ -1,11 +1,11 @@
 // Command benchpod-local runs the BenchPod desktop app on one computer: the agent loop, the
 // BenchPod MCP server it starts, and the webapp, embedded in the binary.
 //
-// There is no sign-in. It listens on loopback only and refuses requests that did not come from
-// a page it served (see guard.go). The model key stays in the OS keychain or a .env file and
+// There is no account. It listens on loopback only, refuses requests that did not come from a page
+// it served (guard.go), and answers only the window or browser tab paired with it (pairing.go). The model key stays in the OS keychain or a .env file and
 // never reaches the page.
 //
-// Run it directly and it opens a browser tab. The desktop app runs it as a sidecar with
+// Run it directly and it opens a browser tab, which asks for the pairing code printed here. The desktop app runs it as a sidecar with
 // -open=false -lifeline and shows the same page in its own window.
 package main
 
@@ -33,7 +33,7 @@ import (
 var version = "dev"
 
 // ReadyPrefix is printed once the server accepts connections; the desktop shell reads the URL
-// from it.
+// and the pairing code from it (readyLines).
 const ReadyPrefix = "BENCHPOD_LOCAL_READY "
 
 const defaultAddr = "127.0.0.1:7466"
@@ -43,7 +43,7 @@ func main() {
 		addr     = flag.String("addr", envOr("BENCHPOD_LOCAL_ADDR", defaultAddr), "listen address; must be a loopback address")
 		dataDir  = flag.String("data-dir", envOr("BENCHPOD_LOCAL_DATA_DIR", defaultDataDir()), "where settings, the conversation and the action log are kept")
 		open     = flag.Bool("open", true, "open the app in the default browser once it is ready")
-		lifeline = flag.Bool("lifeline", false, "exit when stdin closes (used by the desktop app, so the server never outlives it)")
+		lifeline = flag.Bool("lifeline", false, "started by the desktop app: exit when stdin closes, and put the pairing code in the URL of the ready line")
 		webDir   = flag.String("webapp", envOr("BENCHPOD_LOCAL_WEBAPP", ""), "serve the webapp from this directory instead of the embedded copy (development)")
 		envFile  = flag.String("env-file", "", "a .env file with development keys (BENCHPOD_MODEL_API_KEY, OPENROUTER_API_KEY, BENCHPOD_MCP_COMMAND); missing is fine. Off by default: a .env in whatever folder the app starts from is not trusted")
 		showVer  = flag.Bool("version", false, "print the version and exit")
@@ -82,20 +82,17 @@ func run(logger *slog.Logger, addr, dataDir, webDir, envFile string, open, lifel
 	if err != nil {
 		return err
 	}
-	mux := http.NewServeMux()
-	mux.Handle("/api/", app.Handler())
-	mux.Handle("/", web)
-
+	code := newPairingCode()
 	ln, err := listen(addr, logger)
 	if err != nil {
 		return err
 	}
 	url := fmt.Sprintf("http://127.0.0.1:%d/", ln.Addr().(*net.TCPAddr).Port)
-	srv := &http.Server{Handler: guard(mux), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: newHandler(code, app.Handler(), web), ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 
-	fmt.Println(ReadyPrefix + url)
+	fmt.Println(readyLines(url, code, lifeline))
 	logger.Info("BenchPod Desktop is running", "url", url, "data", dataDir)
 	if open {
 		openBrowser(url)
@@ -114,15 +111,15 @@ func run(logger *slog.Logger, addr, dataDir, webDir, envFile string, open, lifel
 	return nil
 }
 
-// listen binds the address, refusing anything but loopback: the API has no sign-in, so a LAN
-// bind would hand the pod to the network. A taken default port falls back to a free one.
+// listen binds the address, refusing anything but loopback: the API is plain HTTP, so on
+// a LAN bind anyone on the network could read the pairing code. A taken default port falls back to a free one.
 func listen(addr string, logger *slog.Logger) (net.Listener, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, fmt.Errorf("listen address %q: %w", addr, err)
 	}
 	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return nil, fmt.Errorf("listen address %q is not a loopback address; the local app has no sign-in, so it only listens on this computer", addr)
+		return nil, fmt.Errorf("listen address %q is not a loopback address; the local app only listens on this computer", addr)
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err == nil || addr != defaultAddr {

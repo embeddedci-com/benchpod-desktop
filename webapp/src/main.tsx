@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider, createTheme } from '@mantine/core'
 import '@mantine/core/styles.css'
 import { App } from './App'
+import { PairGate } from './PairGate'
+import { installPairing } from './pairing'
+
+installPairing()
 
 const theme = createTheme({
   primaryColor: 'teal',
@@ -33,7 +37,9 @@ function Root() {
   const scheme = useSystemScheme()
   return (
     <MantineProvider theme={theme} forceColorScheme={scheme}>
-      <App />
+      <PairGate>
+        <App />
+      </PairGate>
     </MantineProvider>
   )
 }
