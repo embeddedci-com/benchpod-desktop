@@ -20,6 +20,7 @@ help:
 	@echo "  make dev           benchpod-local + the webapp with hot reload on :5176"
 	@echo "  make desktop       build the desktop app installer for this machine (needs Rust)"
 	@echo "  make desktop-dev   run the desktop app in development mode"
+	@echo "  make desktop-test  the desktop shell's own tests (needs Rust)"
 	@echo "  make test          go test + the webapp typecheck and tests + benchpod-ui tests"
 
 .PHONY: check-bpui
@@ -77,6 +78,10 @@ desktop-cli:
 
 desktop: desktop-sidecar desktop-cli
 	cd desktop && ([ -d node_modules ] || npm ci) && npx tauri build $(TAURI_ARGS)
+
+.PHONY: desktop-test
+desktop-test: desktop-sidecar desktop-cli
+	cd desktop/src-tauri && cargo test
 
 desktop-dev: desktop-sidecar desktop-cli
 	cd desktop && ([ -d node_modules ] || npm ci) && npx tauri dev

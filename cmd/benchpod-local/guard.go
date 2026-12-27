@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// guard is what makes a server with no sign-in safe to run (the same rules as the EMI
-// Analyzer's local app).
+// guard keeps other web pages out (the same rules as the EMI Analyzer's local app); pairing.go
+// keeps out other programs and users on this computer.
 //
 // Listening on loopback keeps the network out, but not the web: any page open in the user's
 // browser can send requests to 127.0.0.1. These checks close that.

@@ -27,7 +27,9 @@ USB.
 
 - `benchpod-local` (Go) is the app: the agent loop, the settings, the HTTP API and the page.
   The desktop app is a [Tauri](https://tauri.app) window around it; you can also run it on its
-  own and use it in a browser tab.
+  own and use it in a browser tab. It listens on this computer only and answers only the window it
+  was started for: other programs and users on the computer do not have its pairing code, which is
+  new at each start.
 - The BenchPod tools are the [BenchPod MCP server](https://pypi.org/project/embeddedci-mcp/),
   the same one the Claude and Codex plugins run. Each app release runs the one
   version it is tested with, through [uv](https://docs.astral.sh/uv/); without uv on your `PATH`,
@@ -266,7 +268,12 @@ You need Go 1.26+ and Node 22+; the desktop app also needs [Rust](https://rustup
 cd benchpod-desktop && make run-local
 ```
 
-builds `bin/benchpod-local` and opens the app in your browser.
+builds `bin/benchpod-local` and opens the app in your browser. The page asks for the pairing code
+that `benchpod-local` prints in the terminal; each new tab asks once. A script sends it in a header:
+
+```bash
+curl -H "X-BenchPod-Pairing: XXXX-XXXX-XXXX" http://127.0.0.1:7466/api/state
+```
 
 ```bash
 make desktop
@@ -284,7 +291,8 @@ server from a checkout. A key typed in the app goes to the keychain instead.
 make dev
 ```
 
-runs `benchpod-local` and the webapp with hot reload on http://localhost:5176.
+runs `benchpod-local` and the webapp with hot reload on http://localhost:5176. The page asks for the
+pairing code printed in the same terminal.
 
 ```bash
 make test
