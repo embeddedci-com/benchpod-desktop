@@ -300,6 +300,13 @@ scripts/release.sh 0.1.0
 tags `v0.1.0`. CI runs the tests, builds every installer and makes a draft release; publishing the
 draft updates the Homebrew cask (the repository needs the `TAP_GITHUB_TOKEN` secret).
 
+CI and the release build the webapp against the benchpod-ui commit in `ci/siblings.txt`. To ship
+newer views, move it to the head of benchpod-ui's main, run the tests and commit the file:
+
+```bash
+scripts/bump-siblings.sh
+```
+
 ## Repository layout
 
 | Path | What |
