@@ -4,7 +4,7 @@
 #   scripts/bump-siblings.sh            pin the head of benchpod-ui's main
 #   scripts/bump-siblings.sh <commit>   pin this commit (all 40 characters)
 #   scripts/bump-siblings.sh --check    compare the local ../benchpod-ui with the pin
-#   scripts/bump-siblings.sh --behind   say whether benchpod-ui's main has moved past the pin
+#   scripts/bump-siblings.sh --behind   say whether benchpod-ui's main is at another commit than the pin
 #
 # Look at the changes it links to, run `make test`, then commit ci/siblings.txt.
 set -eu
@@ -32,7 +32,7 @@ case "${1:-}" in
 --behind)
 	new=$(main_head)
 	if [ "$new" = "$pinned" ]; then echo "benchpod-ui: the pin is the head of main"; exit 0; fi
-	echo "benchpod-ui: main has moved past the pin: https://github.com/$repo/compare/$pinned...$new"
+	echo "benchpod-ui: main is at another commit than the pin: https://github.com/$repo/compare/$pinned...$new"
 	exit 0
 	;;
 "") new=$(main_head) ;;
