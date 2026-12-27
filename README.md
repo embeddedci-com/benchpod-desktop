@@ -29,9 +29,12 @@ USB.
   The desktop app is a [Tauri](https://tauri.app) window around it; you can also run it on its
   own and use it in a browser tab.
 - The BenchPod tools are the [BenchPod MCP server](https://pypi.org/project/embeddedci-mcp/),
-  the same one the Claude and Codex plugins run. Every change to it reaches the app with no change
-  here. The app finds it on your `PATH`, runs it with [uv](https://docs.astral.sh/uv/), or
-  installs a private copy of uv on first start.
+  the same one the Claude and Codex plugins run. Each app release runs the one
+  version it is tested with, through [uv](https://docs.astral.sh/uv/); without uv on your `PATH`,
+  the app installs a private copy on first start. An `embeddedci-mcp` you installed yourself is used
+  only when that version cannot be started, or when you ask for it with
+  `BENCHPOD_MCP_COMMAND=embeddedci-mcp` in the `.env` file in the data folder. Settings shows the
+  version in use.
 - The agent loop (`agent/`) is provider-neutral: one OpenAI-compatible client, tools from MCP, and
   a policy that holds the safety rules.
 
@@ -228,11 +231,11 @@ your own network:
 - no downloads: the app does not install uv, and uv runs from its cache only.
 
 The BenchPod tools must then already be installed. Either start the app once with internet
-access (uv keeps its copy), or install the tools from your own package mirror so
-`embeddedci-mcp` is on your `PATH`:
+access (uv keeps its copy), or install the version the app is tested with (Settings names it) from
+your own package mirror, so `embeddedci-mcp` is on your `PATH`:
 
 ```bash
-pipx install embeddedci-mcp
+pipx install embeddedci-mcp==X.Y.Z
 ```
 
 To turn offline mode on for good on a machine, so it cannot be switched off in the app, put

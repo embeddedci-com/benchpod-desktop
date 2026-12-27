@@ -30,7 +30,7 @@ import (
 // then the app cannot install its tools. benchpod-cli v0.10.10 in release.yml goes with it.
 const MCPSpec = "embeddedci-mcp==4.2.2"
 
-// The private uv (step 4 below) is this uv release, from its GitHub release archive, checked
+// The private uv (mcpLaunches, step 2) is this uv release, from its GitHub release archive, checked
 // against the SHA-256 in uvArchives (the release's .sha256 files) before anything is unpacked.
 // Bump the version and every hash together.
 const uvVersion = "0.13.6"
@@ -53,51 +53,95 @@ var uvArchives = map[string]uvArchive{
 	"windows/arm64": {"aarch64-pc-windows-msvc", "c2426c0c8e28b53d8c440e47a18d96ad4db51e159866c0e81435b196d7f0081c"},
 }
 
-// mcpCommand finds a way to start the MCP server, in this order:
-//
-//  1. BENCHPOD_MCP_COMMAND: a command line (development: a checkout's venv)
-//  2. embeddedci-mcp on PATH (pip/pipx install)
-//  3. uvx on PATH
-//  4. a private uv in the data folder, installed on first use (no sudo, profile untouched)
-//
-// install says whether step 4 may download uv now. offline never downloads: uv runs from its
-// cache only (--offline), and with no uv the error says how to install the tools by hand.
-func mcpCommand(ctx context.Context, env map[string]string, dataDir string, install, offline bool, logf func(string, ...any)) (string, []string, error) {
-	uvArgs := []string{"--from", MCPSpec, "embeddedci-mcp"}
-	if offline {
-		uvArgs = append([]string{"--offline"}, uvArgs...)
-	}
-	if v := strings.TrimSpace(env["BENCHPOD_MCP_COMMAND"]); v != "" {
-		f := strings.Fields(v)
-		return f[0], f[1:], nil
-	}
-	// An app started from the Dock or Start menu gets a minimal PATH without the folders the
-	// uv installer, pipx and Homebrew use.
+// MCPVersion is the embeddedci-mcp release this app is tested with (MCPSpec's version).
+func MCPVersion() string { return strings.TrimPrefix(MCPSpec, "embeddedci-mcp==") }
+
+// mcpSource says which embeddedci-mcp runs.
+type mcpSource string
+
+const (
+	mcpOverride  mcpSource = "override"  // BENCHPOD_MCP_COMMAND
+	mcpPinned    mcpSource = "pinned"    // MCPSpec, run by uv
+	mcpInstalled mcpSource = "installed" // the user's own install, any version
+)
+
+// mcpLaunch is one way to start the MCP server.
+type mcpLaunch struct {
+	name   string
+	args   []string
+	source mcpSource
+}
+
+// mcpToolDirs are the folders the uv installer, pipx and Homebrew use: an app started from the
+// Dock or Start menu gets a minimal PATH without them. A variable for the tests.
+var mcpToolDirs = func() []string {
 	home, _ := os.UserHomeDir()
-	extra := []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".cargo", "bin"), "/opt/homebrew/bin", "/usr/local/bin"}
-	if p, err := lookPath("embeddedci-mcp", extra); err == nil {
-		return p, nil, nil
+	return []string{filepath.Join(home, ".local", "bin"), filepath.Join(home, ".cargo", "bin"), "/opt/homebrew/bin", "/usr/local/bin"}
+}
+
+// mcpLaunches lists the ways to start the MCP server, best first; startMCP uses the first one
+// that starts:
+//
+//  1. BENCHPOD_MCP_COMMAND, a command line, and then nothing else: an explicit choice never falls
+//     back to another version (development: a checkout's venv; or "embeddedci-mcp" for the
+//     user's own install)
+//  2. the pinned release (MCPSpec), with uvx from PATH, else a private uv in the data folder,
+//     installed on first use (no sudo, profile untouched)
+//  3. embeddedci-mcp on PATH (pip/pipx install), whatever its version: for a computer that
+//     cannot get the pinned one (offline, or PyPI and GitHub blocked)
+//
+// install says whether step 2 may download uv now; without it, a missing uv is errNoUV. offline
+// never downloads: uv runs from its cache only (--offline), and with neither uv nor an install the
+// error says how to install the tools by hand.
+func mcpLaunches(ctx context.Context, env map[string]string, dataDir string, install, offline bool, logf func(string, ...any)) ([]mcpLaunch, error) {
+	dirs := mcpToolDirs()
+	if f := strings.Fields(env["BENCHPOD_MCP_COMMAND"]); len(f) > 0 {
+		name := f[0]
+		if p, err := lookPath(name, dirs); err == nil {
+			name = p
+		}
+		return []mcpLaunch{{name, f[1:], mcpOverride}}, nil
 	}
-	if p, err := lookPath("uvx", extra); err == nil {
-		return p, uvArgs, nil
+	var installed []mcpLaunch
+	if p, err := lookPath("embeddedci-mcp", dirs); err == nil {
+		installed = []mcpLaunch{{p, nil, mcpInstalled}}
+	}
+	pinned := func(uvx string) []mcpLaunch {
+		args := []string{"--from", MCPSpec, "embeddedci-mcp"}
+		if offline {
+			args = append([]string{"--offline"}, args...)
+		}
+		return append([]mcpLaunch{{uvx, args, mcpPinned}}, installed...)
+	}
+	if p, err := lookPath("uvx", dirs); err == nil {
+		return pinned(p), nil
 	}
 	uvDir := filepath.Join(dataDir, "uv")
 	uvx := filepath.Join(uvDir, exe("uvx"))
 	if _, err := os.Stat(uvx); err == nil {
-		return uvx, uvArgs, nil
+		return pinned(uvx), nil
 	}
 	if offline {
-		return "", nil, errors.New("offline mode: the BenchPod tools are not installed; install embeddedci-mcp (pip install embeddedci-mcp, from your package mirror) so it is on PATH")
+		if len(installed) > 0 {
+			return installed, nil
+		}
+		return nil, errors.New("offline mode: the BenchPod tools are not installed; install " + MCPSpec + " (pip install " + MCPSpec + ", from your package mirror) so it is on PATH")
 	}
 	if !install {
-		return "", nil, errors.New("the BenchPod tools are not installed yet")
+		return nil, errNoUV
 	}
 	logf("uv not found: installing a private copy in %s", uvDir)
 	if err := installUV(ctx, uvDir); err != nil {
-		return "", nil, fmt.Errorf("could not install uv (%v); install it yourself: https://docs.astral.sh/uv/getting-started/installation/", err)
+		if len(installed) > 0 {
+			logf("could not install uv: %v", err)
+			return installed, nil
+		}
+		return nil, fmt.Errorf("could not install uv (%v); install it yourself: https://docs.astral.sh/uv/getting-started/installation/", err)
 	}
-	return uvx, uvArgs, nil
+	return pinned(uvx), nil
 }
+
+var errNoUV = errors.New("the BenchPod tools are not installed yet")
 
 func exe(name string) string {
 	if runtime.GOOS == "windows" {

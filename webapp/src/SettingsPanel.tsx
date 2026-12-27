@@ -5,6 +5,24 @@ import {
 } from '@mantine/core'
 import { api, type AppState, type ModelInfo, type Settings } from './api'
 
+/** The embeddedci-mcp in use, marked when it is not the release this app is tested with. */
+export function ToolsVersion({ mcp }: { mcp: AppState['mcp'] }) {
+  const other = !!mcp.source && mcp.version !== mcp.tested_version
+  return (
+    <Text size="sm" c={other ? 'orange' : undefined}>
+      BenchPod tools: {mcp.source ? `embeddedci-mcp ${mcp.version || '(unknown version)'}` : 'not started'}
+      {other ? ` (tested with ${mcp.tested_version})` : ''}{' '}
+      <HelpTip label="BenchPod tools" docs="/docs/benchpod-ai-agent">
+        {mcp.source === 'override'
+          ? 'Started with BENCHPOD_MCP_COMMAND. Remove it to use the version this app is tested with.'
+          : mcp.source === 'installed'
+            ? `The embeddedci-mcp installed on this computer runs because version ${mcp.tested_version} could not be started. Connect to the internet once and restart the app, or install version ${mcp.tested_version}.`
+            : `The app runs embeddedci-mcp ${mcp.tested_version}, the version it is tested with. BENCHPOD_MCP_COMMAND in the .env file in the data folder picks another one.`}
+      </HelpTip>
+    </Text>
+  )
+}
+
 /** Model source, key, pod connection and safety limits. Also the first-run setup. */
 export function SettingsPanel({ state, onSaved }: { state: AppState; onSaved: (s: AppState) => void }) {
   const [s, setS] = useState<Settings>(state.settings)
@@ -165,6 +183,7 @@ export function SettingsPanel({ state, onSaved }: { state: AppState; onSaved: (s
 
       <Divider my="xs" />
       <Text fw={600}>BenchPod</Text>
+      <ToolsVersion mcp={state.mcp} />
       <TextInput
         label="Connection"
         description={

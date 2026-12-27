@@ -91,9 +91,12 @@ type App struct {
 	mcpState MCPState
 	mcpErr   string
 	mcpSince time.Time // when mcpState last changed
-	mcpLog   *ringLog
-	pod      podState
-	session  *chat.Session
+	// The embeddedci-mcp in tools: the version it reports, and where it came from.
+	mcpVersion string
+	mcpSource  mcpSource
+	mcpLog     *ringLog
+	pod        podState
+	session    *chat.Session
 	// conversations: the chat history (conversations.go).
 	conversations conversationStore
 	actions       *os.File
@@ -283,18 +286,19 @@ func (a *App) startMCP(ctx context.Context) (*agent.MCPTools, error) {
 			return fail(err)
 		}
 	}
-	name, args, err := mcpCommand(ctx, a.keys.Env, a.store.Dir(), false, offline, a.mcpLog.Printf)
-	if err != nil {
+	launches, err := mcpLaunches(ctx, a.keys.Env, a.store.Dir(), false, offline, a.mcpLog.Printf)
+	if errors.Is(err, errNoUV) {
 		a.mu.Lock()
 		a.setMCPState(MCPInstalling, "")
 		a.mu.Unlock()
 		// The install outlives the request that started it (a page reload must not leave it half
 		// done) but never runs for ever: the badge then says it failed instead of "installing".
 		ictx, icancel := context.WithTimeout(context.WithoutCancel(ctx), InstallTimeout)
-		name, args, err = mcpCommand(ictx, a.keys.Env, a.store.Dir(), true, offline, a.mcpLog.Printf)
+		launches, err = mcpLaunches(ictx, a.keys.Env, a.store.Dir(), true, offline, a.mcpLog.Printf)
+		timedOut := ictx.Err() == context.DeadlineExceeded
 		icancel()
 		if err != nil {
-			if ictx.Err() == context.DeadlineExceeded {
+			if timedOut {
 				err = fmt.Errorf("installing the BenchPod tools took longer than %s: check the internet connection and retry (%v)", InstallTimeout, err)
 			}
 			return fail(err)
@@ -302,18 +306,15 @@ func (a *App) startMCP(ctx context.Context) (*agent.MCPTools, error) {
 		a.mu.Lock()
 		a.setMCPState(MCPStarting, "")
 		a.mu.Unlock()
-	}
-	if st.Connection != "" {
-		args = append(args, "--connection", mcpConnection(st.Connection))
+	} else if err != nil {
+		return fail(err)
 	}
 	// No --la-voltage: the board's I/O voltage comes from the pod's wiring profile (la_mv), which the
 	// MCP server's connect and the pod itself (firmware 3.10.10+) apply. settings.la_voltage from an
 	// older app is ignored.
-	cmd := exec.Command(name, args...)
-	cmd.Stderr = a.mcpLog
-	cmd.Env = os.Environ()
+	cmdEnv := os.Environ()
 	if p, ok := a.wiringEnv(); ok {
-		cmd.Env = append(cmd.Env, "BENCHPOD_WIRING="+p)
+		cmdEnv = append(cmdEnv, "BENCHPOD_WIRING="+p)
 	}
 	if offline {
 		// No embeddedci.com: no API key, and a config folder without the `benchpod login`
@@ -321,34 +322,63 @@ func (a *App) startMCP(ctx context.Context) (*agent.MCPTools, error) {
 		cfg := filepath.Join(a.store.Dir(), "offline-config")
 		_ = os.MkdirAll(cfg, 0o700)
 		var env []string
-		for _, kv := range cmd.Env {
+		for _, kv := range cmdEnv {
 			k, _, _ := strings.Cut(kv, "=")
 			if k != "BENCHPOD_API_KEY" && k != "XDG_CONFIG_HOME" && k != "UV_OFFLINE" {
 				env = append(env, kv)
 			}
 		}
-		cmd.Env = append(env, "XDG_CONFIG_HOME="+cfg, "UV_OFFLINE=1")
+		cmdEnv = append(env, "XDG_CONFIG_HOME="+cfg, "UV_OFFLINE=1")
 	} else if key, _ := a.keys.Get("embeddedci"); key != "" {
-		cmd.Env = append(cmd.Env, "BENCHPOD_API_KEY="+key) // cloud pods
+		cmdEnv = append(cmdEnv, "BENCHPOD_API_KEY="+key) // cloud pods
 	} else if v := a.keys.Env["BENCHPOD_API_KEY"]; v != "" {
-		cmd.Env = append(cmd.Env, "BENCHPOD_API_KEY="+v)
+		cmdEnv = append(cmdEnv, "BENCHPOD_API_KEY="+v)
 	}
+	var firstErr error
+	for i, l := range launches {
+		args := l.args
+		if st.Connection != "" {
+			args = append(append([]string{}, args...), "--connection", mcpConnection(st.Connection))
+		}
+		t, err := a.launchMCP(ctx, l.name, args, cmdEnv)
+		if err != nil {
+			a.mcpLog.Printf("%v", err)
+			if firstErr == nil {
+				firstErr = err // the preferred one's: a fallback's error would hide the cause
+			}
+			if ctx.Err() != nil {
+				break
+			}
+			if i+1 < len(launches) {
+				a.mcpLog.Printf("trying the installed %s instead", launches[i+1].name)
+			}
+			continue
+		}
+		version := t.ServerVersion()
+		a.mcpLog.Printf("running embeddedci-mcp %s (%s; this app is tested with %s)", version, l.source, MCPVersion())
+		a.mu.Lock()
+		a.tools, a.mcpVersion, a.mcpSource = t, version, l.source
+		a.setMCPState(MCPReady, "")
+		a.mu.Unlock()
+		return t, nil
+	}
+	return fail(firstErr)
+}
+
+// launchMCP starts one MCP server command and opens a session with it.
+func (a *App) launchMCP(ctx context.Context, name string, args, env []string) (*agent.MCPTools, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Stderr = a.mcpLog
+	cmd.Env = env
 	a.mcpLog.Printf("starting %s %s", name, strings.Join(args, " "))
 	// The first uvx run downloads Python and the package: give it time.
 	sctx, cancel := context.WithTimeout(ctx, StartTimeout)
 	defer cancel()
 	t, err := agent.StartMCP(sctx, cmd, "benchpod-desktop", a.Version)
-	if err != nil {
-		if sctx.Err() == context.DeadlineExceeded {
-			err = fmt.Errorf("the BenchPod tools did not start within %s (the first start downloads them): retry (%v)", StartTimeout, err)
-		}
-		return fail(err)
+	if err != nil && sctx.Err() == context.DeadlineExceeded {
+		err = fmt.Errorf("the BenchPod tools did not start within %s (the first start downloads them): retry (%v)", StartTimeout, err)
 	}
-	a.mu.Lock()
-	a.tools = t
-	a.setMCPState(MCPReady, "")
-	a.mu.Unlock()
-	return t, nil
+	return t, err
 }
 
 // connectPod makes sure the MCP server runs and is connected to the pod.
@@ -556,7 +586,10 @@ func (a *App) serveState(w http.ResponseWriter, r *http.Request) {
 	st := a.store.Load()
 	_, src := a.keys.Get(st.Provider)
 	a.mu.Lock()
-	mcp := map[string]any{"state": a.mcpState, "error": a.mcpErr}
+	mcp := map[string]any{"state": a.mcpState, "error": a.mcpErr, "tested_version": MCPVersion()}
+	if a.tools != nil {
+		mcp["version"], mcp["source"] = a.mcpVersion, a.mcpSource
+	}
 	if !a.mcpSince.IsZero() {
 		mcp["since"] = a.mcpSince.UTC().Format(time.RFC3339)
 	}

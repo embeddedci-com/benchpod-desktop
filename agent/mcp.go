@@ -79,6 +79,14 @@ func (m *MCPTools) Instructions() string {
 	return ""
 }
 
+// ServerVersion is the version the server reports of itself, or "".
+func (m *MCPTools) ServerVersion() string {
+	if r := m.session.InitializeResult(); r != nil && r.ServerInfo != nil {
+		return r.ServerInfo.Version
+	}
+	return ""
+}
+
 func (m *MCPTools) List(ctx context.Context) ([]ToolDef, error) {
 	var out []ToolDef
 	var cursor string

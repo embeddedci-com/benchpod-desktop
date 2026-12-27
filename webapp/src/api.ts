@@ -77,7 +77,11 @@ export type AppState = {
   recommended: ModelInfo[]
   model_warning: string
   /** since: when the current state began (RFC 3339), for how long an install or start has run. */
-  mcp: { state: 'stopped' | 'installing' | 'starting' | 'ready' | 'failed'; error: string; since?: string }
+  mcp: { state: 'stopped' | 'installing' | 'starting' | 'ready' | 'failed'; error: string; since?: string
+    /** The running embeddedci-mcp: the version it reports, and where it came from. Absent while none runs. */
+    version?: string; source?: 'pinned' | 'installed' | 'override'
+    /** The embeddedci-mcp release this app is tested with. */
+    tested_version: string }
   pod: { connected: boolean; connection?: string; error?: string; status?: Record<string, unknown>; compat?: PodCompat; firmware?: string }
   data_dir: string
   offline: boolean
