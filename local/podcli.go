@@ -90,8 +90,13 @@ var podCLICommands = map[string]podCLICommand{
 		stdin:   func(args map[string]any) string { p, _ := args["password"].(string); return p + "\n" },
 		timeout: 5 * time.Minute, // may first install the pod's Wi-Fi chip image
 	},
-	"clear-wifi": {argv: func(map[string]any) ([]string, error) { return []string{"clear-wifi"}, nil }, changes: always, timeout: time.Minute},
-	"lan-policy": setting("lan-policy", "open", "locked", "off"),
+	// The Wi-Fi bridge of a BenchPod v4 (CLI 0.12.6): the pod's wifi_status reply as JSON, and the two
+	// actions. The page asks before each of them, and so does this app with confirmations on.
+	"wifi-bridge-status":  {argv: func(map[string]any) ([]string, error) { return []string{"wifi-bridge", "status", "--json"}, nil }, changes: never, timeout: time.Minute},
+	"wifi-bridge-restart": {argv: func(map[string]any) ([]string, error) { return []string{"wifi-bridge", "restart"}, nil }, changes: always, timeout: time.Minute},
+	"wifi-bridge-reset":   {argv: func(map[string]any) ([]string, error) { return []string{"wifi-bridge", "reset", "--yes"}, nil }, changes: always, timeout: time.Minute},
+	"clear-wifi":          {argv: func(map[string]any) ([]string, error) { return []string{"clear-wifi"}, nil }, changes: always, timeout: time.Minute},
+	"lan-policy":          setting("lan-policy", "open", "locked", "off"),
 	// Firmware 4.0 always requires signatures (BP0074): "required" is the only setting left.
 	"sig-policy": setting("sig-policy", "required"),
 	"usb-network": {

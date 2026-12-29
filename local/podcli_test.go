@@ -33,6 +33,17 @@ func TestPodSettingsCLI(t *testing.T) {
 	if r := app.runPodCLI(ctx, "show-network", toolRequest{}); r.IsError || !strings.Contains(r.Text, "argv: --connection usb show-network") {
 		t.Errorf("show-network: %+v", r)
 	}
+	if r := app.runPodCLI(ctx, "wifi-bridge-status", toolRequest{}); r.IsError || !strings.Contains(r.Text, "argv: --connection usb wifi-bridge status --json") {
+		t.Errorf("wifi-bridge-status: %+v", r)
+	}
+	for _, c := range []string{"wifi-bridge-restart", "wifi-bridge-reset"} {
+		if r := app.runPodCLI(ctx, c, toolRequest{}); !r.Confirm {
+			t.Errorf("%s without a yes: %+v", c, r)
+		}
+	}
+	if r := app.runPodCLI(ctx, "wifi-bridge-reset", toolRequest{Confirmed: true}); r.IsError || !strings.Contains(r.Text, "wifi-bridge reset --yes") {
+		t.Errorf("wifi-bridge-reset: %+v", r)
+	}
 	if r := app.runPodCLI(ctx, "lan-policy", toolRequest{Args: map[string]any{"set": "locked"}}); !r.Confirm {
 		t.Errorf("lan-policy set without a yes: %+v", r)
 	}
