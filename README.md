@@ -95,7 +95,7 @@ The panel beside the chat drives the pod by hand, without the agent:
 - **Power**: switch the internal 5 V rail or the external rail on and off, and read the voltage
   and the current the board draws, live, with the last minute as a chart.
 
-**Pod firmware** (in Settings): the pod's firmware and gateware version, a note in the header
+**Pod firmware** (in Configuration): the pod's firmware and gateware version, a note in the header
 when a newer release is out, and an update: the latest release from GitHub, or, without internet
 (offline mode), the release files you downloaded elsewhere (`bench_pod_stm32.bin`, its `.sig`,
 `blobs-manifest.json` and the `blob-*.bin` files with their `.sig`). The pod checks the image and
@@ -104,7 +104,7 @@ bundled `benchpod` CLI for this (`benchpod flash-self --network`), over USB or y
 pod on embeddedci.com updates from the web app. A pod on firmware 3.x, which the app does not
 drive otherwise, gets this update too (see [Pod firmware 4.0](#pod-firmware-40)).
 
-**This pod** (in Settings, under Pod firmware): the pod's board, firmware, connection, network
+**This pod** (in Configuration, under Pod firmware): the pod's board, firmware, connection, network
 address and USB network adapter at a glance; Wi-Fi (show the network, scan, join, forget); network
 access on Ethernet and Wi-Fi (open, locked or off) and HTTPS-only; the USB network adapter on or
 off; the firmware signature policy (firmware 4.0 always requires signed images: only "required"); and,
@@ -114,7 +114,7 @@ as JSON over the pod's USB network adapter, network access and the USB network a
 USB console. The Wi-Fi password goes to it on stdin and is never logged. The app reads the CLI's
 exit codes, not its wording: 7 means the pod needs firmware 4.0, 6 that the app needs updating.
 
-**Calibration** (in Settings): what the pod has stored, the ADC offset (nothing on J8), each DAC
+**Calibration** (in Configuration): what the pod has stored, the ADC offset (nothing on J8), each DAC
 output's line from two readings of your DMM, the ADC gains measured against those outputs, and
 going back to the built-in values (a second click confirms it).
 
@@ -140,7 +140,7 @@ an I2C, SPI, UART or analog part, described in a YAML file
   back its registers, play a stimulus.
 
 Running sensors needs pod firmware that plays them; with older firmware the view says so and
-the update is in Settings. The library and the editor work without a pod and offline.
+the update is in Configuration. The library and the editor work without a pod and offline.
 
 **Sensor library** (in Settings): the library version built into the app, the latest release,
 or a specific version. Other versions download from GitHub once and are cached in the folder the
@@ -195,7 +195,7 @@ the cask removes the download quarantine for you.
 The app drives pods on **firmware 4.0 or later**: its BenchPod tools (embeddedci-mcp 4) and its
 bundled `benchpod` CLI (0.10) speak firmware 4.0's protocol (client API 2) and refuse firmware 3.x.
 A pod on firmware 3.x still takes the update, so the app offers it: **Find my pod** says the pod
-needs firmware 4.0 and **Use this pod and update it** opens **Pod firmware** in Settings; a pod
+needs firmware 4.0 and **Use this pod and update it** opens **Pod firmware** in Configuration; a pod
 found earlier shows "pod needs firmware 4.0 · update" at the top. The update runs the bundled
 `benchpod flash-self --network`, over USB or your network. Keep an older app for pods you do not
 update.
