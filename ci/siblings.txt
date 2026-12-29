@@ -11,4 +11,4 @@
 # .github/workflows/release.yml and MCPSpec in local/mcp.go.
 #
 # <directory> <repository> <commit>
-benchpod-ui embeddedci-com/benchpod-ui 2684fa15063a9048ddbbcf7f376b5f0f4f351cb3
+benchpod-ui embeddedci-com/benchpod-ui 129f581f5112a045b3affaac6bed1c29dbc1723a
