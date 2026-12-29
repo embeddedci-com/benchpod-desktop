@@ -45,6 +45,14 @@ export function App() {
     void desktopSequenceStore().then(setSequences)
   }, [state?.offline])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Configuration: the pod's pins, firmware, network and calibration. Closing it reloads the Pins tab,
+  // which shows the same profile.
+  const [configOpen, setConfigOpen] = useState(false)
+  const [configClosed, setConfigClosed] = useState(0)
+  const closeConfig = () => {
+    setConfigOpen(false)
+    setConfigClosed((n) => n + 1)
+  }
   const [connecting, setConnecting] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   const [pairOpen, setPairOpen] = useState(false)
@@ -162,7 +170,7 @@ export function App() {
   const busyFor = busySecs >= 10 ? ` ${Math.floor(busySecs / 60)}:${String(busySecs % 60).padStart(2, '0')}` : ''
   const podBadge = state.pod.compat === 'firmware_too_old' ? (
     <Tooltip label={state.pod.error} multiline w={360}>
-      <Badge color="orange" variant="light" style={{ cursor: 'pointer' }} onClick={() => setSettingsOpen(true)}>
+      <Badge color="orange" variant="light" style={{ cursor: 'pointer' }} onClick={() => setConfigOpen(true)}>
         pod needs firmware 4.0 · update
       </Badge>
     </Tooltip>
@@ -213,7 +221,7 @@ export function App() {
         />
       ),
     },
-    { value: 'wiring', label: 'Pins', content: <WiringTab call={bench.call} refreshKey={agentWiring} /> },
+    { value: 'wiring', label: 'Pins', content: <WiringTab call={bench.call} refreshKey={agentWiring + configClosed} /> },
   ]
   const panelControls: PanelControls = {
     captures: (
@@ -281,6 +289,11 @@ export function App() {
           </Title>
           {podBadge}
           {state.settings.pod_setup_done && (
+            <Button size="compact-sm" variant="light" onClick={() => setConfigOpen(true)} title="Pins and wiring, network, firmware, calibration">
+              Configuration
+            </Button>
+          )}
+          {state.settings.pod_setup_done && (
             <SegmentedControl
               size="xs"
               aria-label="View"
@@ -293,7 +306,7 @@ export function App() {
             />
           )}
           {podUpdate ? (
-            <Badge color="blue" variant="light" style={{ cursor: 'pointer' }} onClick={() => setSettingsOpen(true)}>
+            <Badge color="blue" variant="light" style={{ cursor: 'pointer' }} onClick={() => setConfigOpen(true)}>
               pod firmware {podUpdate} available
             </Badge>
           ) : null}
@@ -306,7 +319,7 @@ export function App() {
               </Badge>
             </>
           )}
-          <ActionIcon variant="subtle" onClick={() => setSettingsOpen(true)} aria-label="Settings">
+          <ActionIcon variant="subtle" onClick={() => setSettingsOpen(true)} aria-label="App settings" title="App settings: the AI model, safety limits">
             ⚙
           </ActionIcon>
         </Group>
@@ -319,7 +332,7 @@ export function App() {
               <Title order={4} mb={4}>
                 Find your pod
               </Title>
-              <PodSetup state={state} onDone={setState} onUpdateFirmware={() => setSettingsOpen(true)} />
+              <PodSetup state={state} onDone={setState} onUpdateFirmware={() => setConfigOpen(true)} />
               <Anchor size="xs" c="dimmed" mt="md" component="button" onClick={() => void api.saveSettings({ pod_setup_done: true }).then(setState)}>
                 Skip: find it later from the pod badge at the top
               </Anchor>
@@ -332,7 +345,7 @@ export function App() {
             <Text size="xs" c="dimmed" px="md" py={6} style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
               AI is not configured: the bench controls work without it.{' '}
               <Anchor size="xs" c="dimmed" underline="always" component="button" onClick={() => setSettingsOpen(true)}>
-                Add a model in Settings
+                Add a model in App settings
               </Anchor>
             </Text>
             <Box style={{ flex: 1, minHeight: 0 }} data-testid="bench-only">
@@ -416,7 +429,7 @@ export function App() {
                         <Text size="sm" c="dimmed">
                           AI is not configured: the bench panel works without it.{' '}
                           <Anchor size="sm" c="dimmed" underline="always" component="button" onClick={() => setSettingsOpen(true)}>
-                            Add a model in Settings
+                            Add a model in App settings
                           </Anchor>
                         </Text>
                       ) : (
@@ -438,7 +451,7 @@ export function App() {
             </Group>
             {sensors ? (
               <Box style={{ flex: 1, minWidth: 0, overflow: 'auto' }}>
-                <SensorsView state={state} call={bench.call} onUpdateFirmware={() => setSettingsOpen(true)} />
+                <SensorsView state={state} call={bench.call} onUpdateFirmware={() => setConfigOpen(true)} />
               </Box>
             ) : null}
           </Group>
@@ -455,7 +468,7 @@ export function App() {
             setState(s)
             setFindOpen(false)
           }}
-          onUpdateFirmware={() => setSettingsOpen(true)}
+          onUpdateFirmware={() => setConfigOpen(true)}
         />
       </Modal>
 
@@ -468,13 +481,26 @@ export function App() {
         />
       </Modal>
 
-      <Drawer opened={settingsOpen} onClose={() => setSettingsOpen(false)} position="right" size="md" title="Settings">
+      <Drawer opened={settingsOpen} onClose={() => setSettingsOpen(false)} position="right" size="md" title="App settings">
         <SettingsPanel
           state={state}
           onSaved={(s) => {
             setState(s)
           }}
         />
+        <Divider my="md" />
+        <Text fw={600} mb="xs">
+          Sensor library
+        </Text>
+        <SensorLibrarySetting offline={state.offline} />
+      </Drawer>
+
+      {/* What sets the pod up, in one place as in the web app: pins first, nothing works on a board before them. */}
+      <Drawer opened={configOpen} onClose={closeConfig} position="right" size="xl" title="Configuration">
+        <Text fw={600} mb="xs">
+          Pins and wiring
+        </Text>
+        <WiringTab call={bench.call} refreshKey={agentWiring} />
         <Divider my="md" />
         <Text fw={600} mb="xs">
           Pod firmware
@@ -493,11 +519,6 @@ export function App() {
         <PodSettings call={bench.call} podCall={podCli.call} offline={state.offline} />
         <Divider my="md" />
         <CalibrationControls call={bench.call} />
-        <Divider my="md" />
-        <Text fw={600} mb="xs">
-          Sensor library
-        </Text>
-        <SensorLibrarySetting offline={state.offline} />
       </Drawer>
     </Stack>
   )

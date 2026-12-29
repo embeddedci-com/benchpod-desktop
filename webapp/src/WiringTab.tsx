@@ -7,6 +7,7 @@ import {
   benchData,
   benchError,
   effectiveWiring,
+  setPullBoard,
   validateWiring,
   wiringFieldErrors,
   type BenchCall,
@@ -51,8 +52,11 @@ export function profileToSave(draft: Record<string, unknown>, w: Wiring): Record
   return out
 }
 
+/** The wiring we suggest for a new pod: the card in the box, and the web app's "suggested wiring". */
+const SUGGESTED_WIRING = { supply: '5v', uart_rx: 5, uart_tx: 4, swd_swclk: 11, swd_swdio: 12 }
+
 /**
- * The Pins tab: the wiring profiles stored on the pod and the pins of the one on screen. Picking a
+ * Pins and wiring, in Configuration and on the Pins tab: the wiring profiles stored on the pod and the pins of the one on screen. Picking a
  * profile switches this session to it (load_wiring); Make active makes it the pod's default (what
  * powering the board on uses); saving stores it on the pod (save_wiring), where the web app, CI and
  * the agent see it too. Older firmware keeps one profile: saving applies it to the session
@@ -67,10 +71,18 @@ export function WiringTab({ call, refreshKey }: { call: BenchCall; refreshKey: u
   const [saved, setSaved] = useState(false)
   const [visual, setVisual] = useState(false)
 
+  const [hw, setHw] = useState<string[]>([])
+
   const load = useCallback(async () => {
     const r = await call('wiring', {}, { poll: true })
     const d = benchData<WiringResult>(r)
     if (d) {
+      // Which pull resistors the pins have: a digital v4 (vref_out) pulls every pin up or down. Set
+      // before the profile is drawn; without it every pod looked like a v3.
+      const st = benchData<{ firmware?: { hw?: unknown } }>(await call('status', {}, { poll: true }))
+      const facts = Array.isArray(st?.firmware?.hw) ? st.firmware.hw.filter((x): x is string => typeof x === 'string') : []
+      setPullBoard(facts.includes('vref_out') ? 'v4' : 'v3')
+      setHw(facts)
       setW(d)
       setDraft(d.profile)
       setError(undefined)
@@ -104,6 +116,7 @@ export function WiringTab({ call, refreshKey }: { call: BenchCall; refreshKey: u
 
   const stored = Array.isArray(w.profiles) && (w.profiles.length > 0 || w.source === 'pod')
   const items: WiringProfileItem[] = (w.profiles ?? []).map((p) => ({ name: p.name, rev: p.rev, isDefault: p.name === w.default_profile }))
+  const noProfiles = stored && items.length === 0
   const selected = newName ?? (w.profile_name || null)
   const dirty = newName != null || JSON.stringify(draft) !== JSON.stringify(w.profile)
 
@@ -139,7 +152,11 @@ export function WiringTab({ call, refreshKey }: { call: BenchCall; refreshKey: u
         setBusy(false)
       }
     } else {
-      e = await run('save_wiring', { profile, ...(selected ? { name: selected } : {}) })
+      // The pod's first profile: a saved one does nothing on a v4 until it is active, and there is no
+      // other it could take the place of, so saving it makes it active.
+      const first = noProfiles ? (selected ?? 'default') : null
+      e = await run('save_wiring', { profile, ...(first ? { name: first } : selected ? { name: selected } : {}) })
+      if (!e && first) e = await run('set_default_wiring', { name: first }, true)
       if (!e) setNewName(null)
     }
     if (e) setError(e)
@@ -238,6 +255,26 @@ export function WiringTab({ call, refreshKey }: { call: BenchCall; refreshKey: u
         </Text>
       ) : null}
 
+      {noProfiles && !dirty ? (
+        <Alert color="blue" variant="light" title="This pod has no wiring profile yet">
+          <Stack gap="xs" align="flex-start">
+            <Text size="sm">
+              A profile says which board signal is on which pin, and your board&apos;s I/O voltage. Set the pins below and
+              save, or start with the suggested wiring: SWCLK on LA11, SWDIO on LA12, UART on LA5 and LA4, powered from the
+              pod&apos;s 5 V.
+            </Text>
+            <Button size="xs" disabled={busy} onClick={() => setDraft({ version: 2, ...SUGGESTED_WIRING })}>
+              Use the suggested wiring
+            </Button>
+          </Stack>
+        </Alert>
+      ) : null}
+      {noProfiles && dirty ? (
+        <Text size="xs" c="dimmed">
+          Set your board&apos;s I/O voltage, then save. The profile becomes the pod&apos;s active one.
+        </Text>
+      ) : null}
+
       <PinsEditor
         wiring={wiring}
         onChange={(patch) => {
@@ -247,6 +284,7 @@ export function WiringTab({ call, refreshKey }: { call: BenchCall; refreshKey: u
         errors={fieldErr}
         warnings={issues.warnings}
         disabled={busy}
+        switchedSupplies={hw.includes('supply_3v3_1v8')}
       />
 
       {error ? (

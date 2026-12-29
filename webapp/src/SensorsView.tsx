@@ -88,7 +88,7 @@ export function SensorsView({ state, call, onUpdateFirmware }: { state: AppState
               Captures and the generator wait until the sensor stops.{' '}
               <HelpTip label="sensor emulation" docs="/docs/benchpod-sensors">
                 The pod loads its sensor emulation image if another one runs and drives the pins the sensor uses. Turn these
-                questions off in Settings.
+                questions off in App settings.
               </HelpTip>
             </Text>
             <Group justify="flex-end">

@@ -13,7 +13,7 @@ const KINDS: Record<string, string> = {
 
 /**
  * Find your pod: the first start, with no account. Looks on USB, then on the LAN (mDNS), shows the
- * pod it found, and saves it. The board's I/O voltage is in the pod's wiring profile (the Pins tab).
+ * pod it found, and saves it. The board's I/O voltage is in the pod's wiring profile (Configuration, or the Pins tab).
  * Nothing is registered anywhere.
  */
 export function PodSetup({ state, onDone, onUpdateFirmware }: { state: AppState; onDone: (s: AppState) => void; onUpdateFirmware?: () => void }) {
@@ -153,7 +153,7 @@ export function PodSetup({ state, onDone, onUpdateFirmware }: { state: AppState;
             </Text>
           </Alert>
           <Text size="xs" c="dimmed">
-            Set your board&apos;s I/O voltage in the Pins tab.{' '}
+            Set your board&apos;s I/O voltage in Configuration, at the top.{' '}
             <HelpTip label="I/O voltage" docs="/docs/benchpod-getting-started#board-io-voltage">
               3.3 V or 1.8 V, part of the pins profile: set it once and the pod uses it from then on.
             </HelpTip>
