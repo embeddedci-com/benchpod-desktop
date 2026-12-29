@@ -95,8 +95,19 @@ var podCLICommands = map[string]podCLICommand{
 	"wifi-bridge-status":  {argv: func(map[string]any) ([]string, error) { return []string{"wifi-bridge", "status", "--json"}, nil }, changes: never, timeout: time.Minute},
 	"wifi-bridge-restart": {argv: func(map[string]any) ([]string, error) { return []string{"wifi-bridge", "restart"}, nil }, changes: always, timeout: time.Minute},
 	"wifi-bridge-reset":   {argv: func(map[string]any) ([]string, error) { return []string{"wifi-bridge", "reset", "--yes"}, nil }, changes: always, timeout: time.Minute},
-	"clear-wifi":          {argv: func(map[string]any) ([]string, error) { return []string{"clear-wifi"}, nil }, changes: always, timeout: time.Minute},
-	"lan-policy":          setting("lan-policy", "open", "locked", "off"),
+	// Whose traffic the bridge carries (CLI 0.12.7). --yes: the page, or this app, already asked.
+	"wifi-bridge-mode": {
+		argv: func(args map[string]any) ([]string, error) {
+			m := str(args, "mode")
+			if err := oneOf(m, "pod", "generic"); err != nil {
+				return nil, err
+			}
+			return []string{"wifi-bridge", "mode", m, "--yes"}, nil
+		},
+		changes: always, timeout: time.Minute,
+	},
+	"clear-wifi": {argv: func(map[string]any) ([]string, error) { return []string{"clear-wifi"}, nil }, changes: always, timeout: time.Minute},
+	"lan-policy": setting("lan-policy", "open", "locked", "off"),
 	// Firmware 4.0 always requires signatures (BP0074): "required" is the only setting left.
 	"sig-policy": setting("sig-policy", "required"),
 	"usb-network": {
