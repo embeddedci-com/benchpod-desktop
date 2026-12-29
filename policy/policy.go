@@ -41,6 +41,8 @@ var Risky = []string{
 	// and person uses; loading one sends its pin directions (la_dir) to the pod.
 	"save_wiring", "load_wiring", "set_default_wiring", "delete_wiring",
 	"lan_tls", "usb_network", "command",
+	// Lets this computer control the pod over the network from then on.
+	"pair",
 	"can_write", "can_respond", "spi_transfer",
 	// Opening a bus: the UART drives TX into the DUT, CAN joins the bus and sets the 120 ohm
 	// termination, the pod as I2C master drives SCL and SDA (and may switch pull-ups on).
@@ -339,6 +341,7 @@ func PodFiles(l Limits, allowed func(string) bool) agent.Policy {
 			"connect", "disconnect", "cloud_list_devices",
 			"spi_flash_program", // its file argument is a path on the machine running the MCP server
 			"save_capture_as_recording", "lan_tls", "usb_network", "command",
+			"pair", // it would pair the server, not the user's computer
 		},
 		Confirm:         Risky,
 		ConfirmIf:       ConfirmArgs,

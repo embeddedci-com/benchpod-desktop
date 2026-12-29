@@ -68,7 +68,7 @@ func TestPoliciesHideConnectionTools(t *testing.T) {
 		}
 	}
 	pod := Pod(Limits{})
-	for _, n := range []string{"connect", "spi_flash_program", "command", "lan_tls"} {
+	for _, n := range []string{"connect", "spi_flash_program", "command", "lan_tls", "pair"} {
 		if !contains(pod.Deny, n) {
 			t.Errorf("AI tab offers %s", n)
 		}
@@ -368,5 +368,13 @@ func TestUnclassifiedAndSideEffectToolsAsk(t *testing.T) {
 	}
 	if Desktop(Limits{}, false, nil).NeedsConfirm("some_new_tool", nil) {
 		t.Error("confirmations off: nothing asks")
+	}
+}
+
+// Pairing changes who can control the pod, so the app asks before the agent does it.
+func TestPairAsksOnTheDesktop(t *testing.T) {
+	p := Desktop(Limits{}, true, nil)
+	if !p.Allows("pair") || !p.NeedsConfirm("pair", map[string]any{"connection": "usb"}) {
+		t.Error("pair must be offered, with a confirmation")
 	}
 }
