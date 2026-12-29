@@ -41,6 +41,16 @@ func TestPodSettingsCLI(t *testing.T) {
 			t.Errorf("%s without a yes: %+v", c, r)
 		}
 	}
+	mode := map[string]any{"mode": "generic"}
+	if r := app.runPodCLI(ctx, "wifi-bridge-mode", toolRequest{Args: mode}); !r.Confirm {
+		t.Errorf("wifi-bridge-mode without a yes: %+v", r)
+	}
+	if r := app.runPodCLI(ctx, "wifi-bridge-mode", toolRequest{Args: mode, Confirmed: true}); r.IsError || !strings.Contains(r.Text, "wifi-bridge mode generic --yes") {
+		t.Errorf("wifi-bridge-mode: %+v", r)
+	}
+	if r := app.runPodCLI(ctx, "wifi-bridge-mode", toolRequest{Args: map[string]any{"mode": "both"}, Confirmed: true}); !r.Refused {
+		t.Errorf("a bad mode: %+v", r)
+	}
 	if r := app.runPodCLI(ctx, "wifi-bridge-reset", toolRequest{Confirmed: true}); r.IsError || !strings.Contains(r.Text, "wifi-bridge reset --yes") {
 		t.Errorf("wifi-bridge-reset: %+v", r)
 	}
