@@ -90,7 +90,7 @@ var podCLICommands = map[string]podCLICommand{
 		stdin:   func(args map[string]any) string { p, _ := args["password"].(string); return p + "\n" },
 		timeout: 5 * time.Minute, // may first install the pod's Wi-Fi chip image
 	},
-	// The pod's recent log and, after a crash, the one before it (the first CLI after 0.12.7).
+	// The pod's recent log and, after a crash, the one before it (CLI 0.13.0).
 	"log": {argv: func(map[string]any) ([]string, error) { return []string{"log", "--json"}, nil }, changes: never, timeout: time.Minute},
 	// The Wi-Fi bridge of a BenchPod v4 (CLI 0.12.6): the pod's wifi_status reply as JSON, and the two
 	// actions. The page asks before each of them, and so does this app with confirmations on.
