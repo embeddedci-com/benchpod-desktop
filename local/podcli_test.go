@@ -33,6 +33,9 @@ func TestPodSettingsCLI(t *testing.T) {
 	if r := app.runPodCLI(ctx, "show-network", toolRequest{}); r.IsError || !strings.Contains(r.Text, "argv: --connection usb show-network") {
 		t.Errorf("show-network: %+v", r)
 	}
+	if r := app.runPodCLI(ctx, "log", toolRequest{}); r.IsError || !strings.Contains(r.Text, "argv: --connection usb log --json") {
+		t.Errorf("log: %+v", r)
+	}
 	if r := app.runPodCLI(ctx, "wifi-bridge-status", toolRequest{}); r.IsError || !strings.Contains(r.Text, "argv: --connection usb wifi-bridge status --json") {
 		t.Errorf("wifi-bridge-status: %+v", r)
 	}
