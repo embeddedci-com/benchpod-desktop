@@ -1,0 +1,34 @@
+# Weekly, grouped per ecosystem: one pull request to review each. Major versions come on their own.
+# The sibling repositories (ci/siblings.txt) and the MCP server (local/mcp.go) are not seen here:
+# scripts/bump-siblings.sh and the release steps move those.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      go: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directory: /webapp
+    schedule: { interval: weekly }
+    groups:
+      webapp: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule: { interval: weekly }
+    groups:
+      desktop-npm: { patterns: ["*"], update-types: [minor, patch] }
+
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule: { interval: weekly }
+    groups:
+      desktop-cargo: { patterns: ["*"], update-types: [minor, patch] }
