@@ -6,8 +6,8 @@ toolchain go1.26.12
 
 require (
 	github.com/embeddedci-com/benchpod-sim v0.0.0-20261120190108-0fead205be27
-	github.com/modelcontextprotocol/go-sdk v1.8.0
-	github.com/zalando/go-keyring v0.2.8
+	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/zalando/go-keyring v0.2.9
 	gopkg.in/yaml.v3 v3.0.1
 )
 
