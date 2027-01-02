@@ -43,7 +43,7 @@ jobs:
           cache-dependency-path: benchpod-desktop/go.sum
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
       # The first-run test drives the real MCP server against the simulated pod (benchpod-sim,
       # firmware 4.0): the exact release local/mcp.go pins (MCPSpec).
       - name: Install the BenchPod MCP server
